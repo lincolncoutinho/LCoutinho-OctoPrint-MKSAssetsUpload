@@ -6,6 +6,7 @@
 $(function () {
   var NAME_RE = /^[A-Za-z0-9._-]{1,26}$/;
   var FULL_ONLY = /(_logo|_titlelogo|_preview)\.bin$/i;
+  var IMAGE_EXT = /\.(png|bmp|jpe?g)$/i;
 
   function MksAssetsUploadViewModel(parameters) {
     var self = this;
@@ -13,6 +14,7 @@ $(function () {
     self.mode = ko.observable('icons');
     self.picked = ko.observableArray([]);       // File objects to send
     self.warnings = ko.observableArray([]);
+    self.results = ko.observableArray([]);      // "bmp_xAdd.bin: converted from PNG, 117x140, 5.0 of 9 KB in flash"
     self.reboot = ko.observable(true);
     self.binproto2 = ko.observable(true);
     self.busy = ko.observable(false);
@@ -49,32 +51,46 @@ $(function () {
       $('#mksassetsupload_dialog input[type=file]').val('');
     });
 
+    // Images are converted to .bin by the plugin: this is the name on the SD card
+    function binName(name) {
+      return name.replace(IMAGE_EXT, '.bin');
+    }
+
     self.pick = function (data, event) {
       var files = Array.prototype.slice.call(event.target.files || []);
       var warnings = [];
-      var keep = [];
+      var byTarget = {};
       files.forEach(function (f) {
         var rel = f.webkitRelativePath || f.name;
         if (rel.split('/').length > 2) return;          // Only the folder's own files, not subfolders
         if (f.name.charAt(0) === '.') return;
-        if (!NAME_RE.test(f.name)) {
+        var target = binName(f.name);
+        if (!NAME_RE.test(target)) {
           warnings.push(f.name + ': name not accepted (letters, digits, . _ -, up to 26 characters)');
           return;
         }
         if (self.mode() === 'icons') {
-          if (!/^bmp_.*\.bin$/i.test(f.name)) { warnings.push(f.name + ': not an icon (bmp_*.bin)'); return; }
-          if (FULL_ONLY.test(f.name)) { warnings.push(f.name + ': logos and preview need the full mode'); return; }
+          if (!/^bmp_.*\.bin$/i.test(target)) { warnings.push(f.name + ': not an icon (bmp_*.bin or bmp_*.png)'); return; }
+          if (FULL_ONLY.test(target)) { warnings.push(f.name + ': logos and preview need the full mode'); return; }
         }
-        keep.push(f);
+        // The same image as .png and .bin: the picture wins (it is the newer edit)
+        var other = byTarget[target.toLowerCase()];
+        if (other) {
+          var keepThis = IMAGE_EXT.test(f.name) && !IMAGE_EXT.test(other.name);
+          warnings.push((keepThis ? other.name : f.name) + ' skipped: ' + (keepThis ? f.name : other.name) + ' gives the same file');
+          if (!keepThis) return;
+        }
+        byTarget[target.toLowerCase()] = f;
       });
+      var keep = Object.keys(byTarget).sort().map(function (k) { return byTarget[k]; });
       if (self.mode() === 'full' && keep.length) {
-        ['FontUNIGBK.bin', 'bmp_logo.bin'].forEach(function (n) {
-          if (!keep.some(function (f) { return f.name === n; }))
-            warnings.push(n + ' is missing: the full update erases the old one.');
+        ['fontunigbk.bin', 'bmp_logo.bin'].forEach(function (n) {
+          if (!byTarget[n]) warnings.push(n + ' is missing: the full update erases the old one.');
         });
       }
       self.picked(keep);
       self.warnings(warnings);
+      self.results([]);
     };
 
     self.refresh = function () {
@@ -126,7 +142,12 @@ $(function () {
             .progress(function (p) {
               self.percent(Math.round(100 * (done + (p.loaded || 0)) / total));
             })
-            .done(function () { done += f.size; next(i + 1); })
+            .done(function (r) {
+              var json = r && r[0];                       // OctoPrint.upload resolves with [json, status, xhr]
+              if (json && json.info) self.results.push(json.name + ': ' + json.info);
+              done += f.size;
+              next(i + 1);
+            })
             .fail(function (r) {
               var xhr = r && r[0];
               fail('Upload of ' + f.name + ' failed: ' + ((xhr && (xhr.responseText || xhr.statusText)) || 'error'));

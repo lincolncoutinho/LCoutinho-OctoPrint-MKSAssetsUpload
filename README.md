@@ -38,6 +38,15 @@ incomplete for the next boot. A failed or cancelled upload doesn't reboot the
 board and deletes the temporary folder. The files staged on the OctoPrint
 host are deleted after every transfer.
 
+**Images are converted on the OctoPrint host**: choose `.png` (or BMP, JPEG)
+files instead of `.bin`, with the name of the icon they replace (e.g.,
+`bmp_xAdd.png`). They become the MKS format (LVGL header + RGB565; `_logo`
+480x320 and `_preview` 200x200 without header, size checked); transparency
+is dropped. Every icon (converted or `.bin`) is also checked against its SPI
+flash slot: the firmware stores icons RLE compressed in 9 KB slots, and an
+icon with many shades, gradients or noise would overflow it and corrupt the
+next icon. The plugin runs the firmware's compression and refuses those.
+
 Logos (`_logo`, `_titlelogo`) and the preview (`_preview`) need the full mode.
 The partial mode has room for a limited number of updates (the SPI flash has
 about 255 image slots); when they run out, the screen says "Full: use assets
@@ -92,6 +101,7 @@ use "Check for updates" in Settings > Software Update.
 | Update channel | Stable | Development also gets the pre-releases built from `develop` |
 | Reboot the board at the end | on | Also a checkbox in the dialog |
 | Max wait for the reboot | 90 s (icons), 300 s (full) | OctoPrint reconnects earlier when the printer answers |
+| Icon slot in the SPI flash | 9216 bytes | Icons that need more are refused. 0: no check |
 | Compress the transfer | on | heatshrink, when the firmware reports it |
 | Block size | 512 bytes | Max binary packet payload; the printer may ask for less (`MAX_CMD_SIZE`) |
 | Response timeout | 1000 ms | |

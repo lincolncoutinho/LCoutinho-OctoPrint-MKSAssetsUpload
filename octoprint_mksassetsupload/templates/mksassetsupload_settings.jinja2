@@ -28,6 +28,13 @@
     </div>
   </div>
   <div class="control-group">
+    <label class="control-label">{{ _('Icon slot in the SPI flash (bytes)') }}</label>
+    <div class="controls">
+      <input type="number" class="input-small" min="0" data-bind="value: settings.plugins.mksassetsupload.icon_slot_size">
+      <span class="help-inline">{{ _('9216 (9 KB) in Marlin. Bigger icons are refused. 0: no check') }}</span>
+    </div>
+  </div>
+  <div class="control-group">
     <div class="controls">
       <label class="checkbox">
         <input type="checkbox" data-bind="checked: settings.plugins.mksassetsupload.compression">

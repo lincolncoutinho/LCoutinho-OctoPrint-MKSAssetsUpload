@@ -33,6 +33,8 @@ import uuid
 
 import octoprint.plugin
 
+from . import convert
+
 try:
   import binproto2 as mbp
   HAS_BINPROTO2 = True
@@ -95,6 +97,7 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
     return dict(
       update_channel='stable',   # Software Update: 'stable' (main releases) or 'develop' (pre-releases too)
       reboot=True,               # M997 after the upload, so the firmware loads the files
+      icon_slot_size=9216,       # Bytes of SPI flash per icon (9 KB, compressed). 0: no check
       wait_icons=90,             # Seconds to wait for the reboot before reconnecting OctoPrint
       wait_full=300,             # The full update rewrites the whole SPI flash: much longer
       block_size=512,            # Max binary packet payload. The printer may ask for less (MAX_CMD_SIZE)
@@ -140,16 +143,52 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
     tmp = flask.request.values.get('file.path', '')
     if not SESSION_RE.match(session):
       return flask.make_response('Invalid session', 400)
-    if not NAME_RE.match(name):
-      return flask.make_response(f'Invalid file name: {name}', 400)
     if not tmp or not os.path.isfile(tmp):
       return flask.make_response('No file', 400)
     if self._busy:
       return flask.make_response('A transfer is running', 409)
+
+    # Images (PNG, BMP, JPEG) are converted to the MKS .bin format here
+    stem, ext = os.path.splitext(name)
+    image = ext.lower() in convert.IMAGE_EXTS
+    target = stem + '.bin' if image else name
+    try:
+      if not NAME_RE.match(target):
+        return flask.make_response(f'Invalid file name: {name}', 400)
+      with open(tmp, 'rb') as f:
+        data = f.read()
+      info = []
+      if image:
+        data, desc = convert.image_to_bin(data, target)
+        info.append(f'converted from {ext[1:].upper()}, {desc}')
+      elif convert.icon_dimensions(data):
+        info.append('{}x{}'.format(*convert.icon_dimensions(data)))
+
+      # An icon must fit in its compressed SPI flash slot, or it corrupts the next one
+      slot = self._settings.get_int(['icon_slot_size'])
+      if slot and convert.is_icon(target):
+        used = convert.icon_flash_size(data)
+        if used > slot:
+          return flask.make_response(
+            f'{target}: needs {used / 1024:.1f} KB of SPI flash, the icon slot has {slot / 1024:.0f} KB. '
+            'Use fewer colors (no gradients or noise) so it compresses better.', 400)
+        info.append(f'{used / 1024:.1f} of {slot / 1024:.0f} KB in flash')
+    except ValueError as e:
+      return flask.make_response(f'{name}: {e}', 400)
+    except Exception as e:
+      self._logger.exception(f'MKS Assets Upload: could not read {name}')
+      return flask.make_response(f'{name}: not a valid image ({e})', 400)
+    finally:
+      try:
+        os.remove(tmp)
+      except OSError:
+        pass
+
     folder = self._staging(session)
     os.makedirs(folder, exist_ok=True)
-    shutil.move(tmp, os.path.join(folder, name))
-    return flask.jsonify(name=name, size=os.path.getsize(os.path.join(folder, name)))
+    with open(os.path.join(folder, target), 'wb') as f:
+      f.write(data)
+    return flask.jsonify(name=target, size=len(data), info=', '.join(info))
 
   ## SimpleApiPlugin: start, cancel, state
 

@@ -21,11 +21,11 @@
       </label>
 
       <div data-bind="visible: mode() === 'icons'">
-        <label>{{ _('Icon files (bmp_*.bin)') }}</label>
-        <input type="file" multiple accept=".bin" data-bind="event: { change: pick }, enable: !busy()">
+        <label>{{ _('Icon files: bmp_*.bin, or images (PNG, BMP, JPEG) converted here') }}</label>
+        <input type="file" multiple accept=".bin,.png,.bmp,.jpg,.jpeg" data-bind="event: { change: pick }, enable: !busy()">
       </div>
       <div data-bind="visible: mode() === 'full'">
-        <label>{{ _('The assets folder') }}</label>
+        <label>{{ _('The assets folder (.bin files and/or images, converted here)') }}</label>
         <input type="file" webkitdirectory directory multiple data-bind="event: { change: pick }, enable: !busy()">
       </div>
 
@@ -45,6 +45,7 @@
         <div class="bar" data-bind="style: { width: percent() + '%' }"></div>
       </div>
       <p data-bind="text: status"></p>
+      <ul class="muted" data-bind="visible: results().length, foreach: results"><li><small data-bind="text: $data"></small></li></ul>
       <p data-bind="visible: waiting">
         <a href="#" data-bind="click: reconnectNow"><i class="fas fa-plug"></i> {{ _('The screen is ready? Click here to reconnect now') }}</a>
       </p>
