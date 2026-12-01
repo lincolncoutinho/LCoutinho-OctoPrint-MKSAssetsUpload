@@ -93,6 +93,7 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
 
   def get_settings_defaults(self):
     return dict(
+      update_channel='stable',   # Software Update: 'stable' (main releases) or 'develop' (pre-releases too)
       reboot=True,               # M997 after the upload, so the firmware loads the files
       wait_icons=90,             # Seconds to wait for the reboot before reconnecting OctoPrint
       wait_full=300,             # The full update rewrites the whole SPI flash: much longer
@@ -537,8 +538,15 @@ GITHUB_REPO = 'LCoutinho-OctoPrint-MKSAssetsUpload'
 
 
 def _get_update_information(*args, **kwargs):
-  """Software Update: new versions are the GitHub releases (tags like 0.1.0)."""
-  version = __plugin_implementation__._plugin_version
+  """Software Update: new versions are the GitHub releases (tag = version).
+
+  Two channels, chosen in the plugin's settings:
+    stable   releases of main (e.g., 0.3.0)
+    develop  also the pre-releases built from develop (e.g., 0.4.0rc1)
+  """
+  plugin = __plugin_implementation__
+  version = plugin._plugin_version
+  develop = plugin._settings.get(['update_channel']) == 'develop'
   return dict(mksassetsupload=dict(
     displayName='MKS Assets Upload',
     displayVersion=version,
@@ -546,6 +554,10 @@ def _get_update_information(*args, **kwargs):
     user=GITHUB_USER,
     repo=GITHUB_REPO,
     current=version,
+    prerelease=develop,
+    prerelease_channel='develop' if develop else None,
+    stable_branch=dict(branch='main', name='Stable', commitish=['main']),
+    prerelease_branches=[dict(branch='develop', name='Development', commitish=['develop', 'main'])],
     pip=f'https://github.com/{GITHUB_USER}/{GITHUB_REPO}/archive/{{target_version}}.zip',
   ))
 

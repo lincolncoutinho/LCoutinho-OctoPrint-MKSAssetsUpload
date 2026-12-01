@@ -77,13 +77,19 @@ In OctoPrint: **Settings > Plugin Manager > Get More... > ...from URL**, with
 https://github.com/lincolncoutinho/LCoutinho-OctoPrint-MKSAssetsUpload/archive/main.zip
 ```
 
-To try the work in progress, use `archive/develop.zip` instead. Updates:
-OctoPrint's Software Update checks this repository's GitHub releases.
+To try the work in progress, use `archive/develop.zip` instead.
+
+Updates: OctoPrint's Software Update offers the new GitHub releases with a
+one-click update. The plugin's settings choose the **update channel**:
+**Stable** (the releases of `main`, e.g., `0.4.0`) or **Development** (also
+the pre-releases built from `develop`, e.g., `0.4.0rc1`). After changing it,
+use "Check for updates" in Settings > Software Update.
 
 ## Settings
 
 | Setting | Default | |
 | :-- | :-- | :-- |
+| Update channel | Stable | Development also gets the pre-releases built from `develop` |
 | Reboot the board at the end | on | Also a checkbox in the dialog |
 | Max wait for the reboot | 90 s (icons), 300 s (full) | OctoPrint reconnects earlier when the printer answers |
 | Compress the transfer | on | heatshrink, when the firmware reports it |

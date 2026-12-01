@@ -1,6 +1,16 @@
 <h3>MKS Assets Upload</h3>
 <form class="form-horizontal" onsubmit="return false;">
   <div class="control-group">
+    <label class="control-label">{{ _('Update channel') }}</label>
+    <div class="controls">
+      <select class="input-large" data-bind="value: settings.plugins.mksassetsupload.update_channel">
+        <option value="stable">{{ _('Stable (releases)') }}</option>
+        <option value="develop">{{ _('Development (also test builds)') }}</option>
+      </select>
+      <span class="help-block">{{ _('Software Update offers new versions of this channel. After changing it, use "Check for updates" in Software Update.') }}</span>
+    </div>
+  </div>
+  <div class="control-group">
     <div class="controls">
       <label class="checkbox">
         <input type="checkbox" data-bind="checked: settings.plugins.mksassetsupload.reboot">
