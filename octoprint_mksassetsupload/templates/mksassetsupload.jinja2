@@ -1,0 +1,63 @@
+<div id="mksassetsupload_dialog" class="modal hide fade-in">
+  <div class="modal-header">
+    <a href="#" class="close" data-dismiss="modal" aria-hidden="true">&times;</a>
+    <h3><i class="fas fa-images"></i> {{ _('MKS Assets Upload') }}</h3>
+  </div>
+  <div class="modal-body">
+    <div class="alert alert-error" data-bind="visible: !binproto2()">
+      Python package <code>marlin-binary-protocol</code> (binproto2) is not installed.
+    </div>
+
+    <form onsubmit="return false;">
+      <label class="radio">
+        <input type="radio" name="mksassetsupload_mode" value="icons" data-bind="checked: mode, enable: !busy()">
+        <strong>{{ _('Icons (partial)') }}</strong>:
+        {{ _('only the chosen bmp_*.bin icons are replaced, the others stay.') }}
+      </label>
+      <label class="radio">
+        <input type="radio" name="mksassetsupload_mode" value="full" data-bind="checked: mode, enable: !busy()">
+        <strong>{{ _('Full (assets folder)') }}</strong>:
+        {{ _('all images, logos, preview and font are erased and rewritten. Takes several minutes.') }}
+      </label>
+
+      <div data-bind="visible: mode() === 'icons'">
+        <label>{{ _('Icon files (bmp_*.bin)') }}</label>
+        <input type="file" multiple accept=".bin" data-bind="event: { change: pick }, enable: !busy()">
+      </div>
+      <div data-bind="visible: mode() === 'full'">
+        <label>{{ _('The assets folder') }}</label>
+        <input type="file" webkitdirectory directory multiple data-bind="event: { change: pick }, enable: !busy()">
+      </div>
+
+      <p data-bind="visible: picked().length, text: summary"></p>
+      <div class="alert" data-bind="visible: warnings().length">
+        <ul data-bind="foreach: warnings"><li data-bind="text: $data"></li></ul>
+      </div>
+
+      <label class="checkbox">
+        <input type="checkbox" data-bind="checked: reboot, enable: !busy()">
+        {{ _('Reboot the board at the end (M997), so it loads the files now') }}
+      </label>
+    </form>
+
+    <div data-bind="visible: status()">
+      <div class="progress" data-bind="css: { 'progress-striped active': busy(), 'progress-success': state() === 'done', 'progress-danger': state() === 'failed' }">
+        <div class="bar" data-bind="style: { width: percent() + '%' }"></div>
+      </div>
+      <p data-bind="text: status"></p>
+    </div>
+
+    <p class="muted"><small>
+      {{ _('The files go from this browser to OctoPrint, then over USB to the SD card. OctoPrint is disconnected from the printer meanwhile. Not allowed while printing. Needs a Marlin with M470/M471/M472 and the MKS UI icons folder support.') }}
+    </small></p>
+  </div>
+  <div class="modal-footer">
+    <button class="btn" data-dismiss="modal">{{ _('Close') }}</button>
+    <button class="btn btn-danger" data-bind="visible: busy, click: cancel, enable: !cancelling()">
+      <i class="fas fa-stop"></i> {{ _('Cancel') }}
+    </button>
+    <button class="btn btn-primary" data-bind="click: send, enable: canSend">
+      <i class="fas fa-upload"></i> {{ _('Send') }}
+    </button>
+  </div>
+</div>

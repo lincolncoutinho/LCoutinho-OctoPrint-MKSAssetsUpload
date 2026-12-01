@@ -1,0 +1,47 @@
+<h3>MKS Assets Upload</h3>
+<form class="form-horizontal" onsubmit="return false;">
+  <div class="control-group">
+    <div class="controls">
+      <label class="checkbox">
+        <input type="checkbox" data-bind="checked: settings.plugins.mksassetsupload.reboot">
+        {{ _('Reboot the board at the end (M997) by default') }}
+      </label>
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Wait for the reboot (s)') }}</label>
+    <div class="controls">
+      <input type="number" class="input-mini" min="10" data-bind="value: settings.plugins.mksassetsupload.wait_icons">
+      <span class="help-inline">{{ _('icons') }}</span>
+      <input type="number" class="input-mini" min="10" data-bind="value: settings.plugins.mksassetsupload.wait_full">
+      <span class="help-inline">{{ _('full') }}</span>
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="controls">
+      <label class="checkbox">
+        <input type="checkbox" data-bind="checked: settings.plugins.mksassetsupload.compression">
+        {{ _('Compress the transfer (heatshrink, when the firmware supports it)') }}
+      </label>
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Block size (bytes)') }}</label>
+    <div class="controls">
+      <input type="number" class="input-small" min="64" max="1024" data-bind="value: settings.plugins.mksassetsupload.block_size">
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Response timeout (ms)') }}</label>
+    <div class="controls">
+      <input type="number" class="input-small" min="100" data-bind="value: settings.plugins.mksassetsupload.timeout">
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Port when the connection is AUTO') }}</label>
+    <div class="controls">
+      <input type="text" class="input-large" data-bind="value: settings.plugins.mksassetsupload.fallback_port">
+      <input type="number" class="input-small" data-bind="value: settings.plugins.mksassetsupload.fallback_baudrate">
+    </div>
+  </div>
+</form>

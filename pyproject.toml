@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "OctoPrint-MKSAssetsUpload"
+version = "0.1.0"
+description = "Update the images and font of the MKS LVGL touch screen UI over USB (Marlin binary file transfer)"
+readme = "README.md"
+requires-python = ">=3.7,<4"
+license = { text = "AGPL-3.0-or-later" }
+# binproto2 ('marlin-binary-protocol') is not listed: on Python 3.11 its old
+# 'heatshrink' dependency doesn't build. Install it as the README says.
+dependencies = []
+
+[project.entry-points."octoprint.plugin"]
+mksassetsupload = "octoprint_mksassetsupload"
+
+[tool.setuptools]
+packages = ["octoprint_mksassetsupload"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+octoprint_mksassetsupload = ["templates/*.jinja2", "static/js/*.js"]
