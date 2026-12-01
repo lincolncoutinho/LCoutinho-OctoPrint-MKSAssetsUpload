@@ -8,9 +8,10 @@ files), are staged on the OctoPrint host and then sent to the printer's SD
 card with Marlin's binary file transfer. The board is then rebooted (M997)
 and the firmware loads them into its SPI flash during boot:
 
-  Icons (partial)  bmp_*.bin into /icons. The firmware adds them to the SPI
-                   flash without erasing the others, then renames the folder
-                   to _icons.
+  Icons (partial)  bmp_*.bin into /icontmp, renamed to /icons only when all
+                   of them arrived. The firmware adds them to the SPI flash
+                   without erasing the others, then renames the folder to
+                   _icons.
   Full             every file into /assettmp, renamed to /assets only when
                    all of them arrived. The firmware erases and rewrites all
                    images and the font, then renames the folder to _assets.
@@ -52,6 +53,7 @@ except ImportError:
 BINARY_MODE_TIMEOUT = 15
 
 ICONS_DIR = 'icons'          # Partial update folder (firmware: iconsPath)
+ICONS_TEMP_DIR = 'icontmp'   # Partial upload goes here first
 ASSETS_DIR = 'assets'        # Full update folder (firmware: assetsPath)
 TEMP_DIR = 'assettmp'        # Full upload goes here first
 
@@ -84,6 +86,7 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
     self._busy = False
     self._lock = threading.Lock()
     self._cancel = threading.Event()
+    self._skip = threading.Event()      # "Reconnect now": end the wait after the reboot
     self._lines = collections.deque()   # Folder command replies of the current command
 
   ## SettingsPlugin
@@ -153,7 +156,7 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
     return True
 
   def get_api_commands(self):
-    return dict(session=[], start=['session', 'mode'], cancel=[])
+    return dict(session=[], start=['session', 'mode'], cancel=[], reconnect=[])
 
   def on_api_get(self, request):
     import flask
@@ -167,10 +170,15 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
       self._clear_staging()
       return flask.jsonify(session=uuid.uuid4().hex)
 
+    if command == 'reconnect':
+      self._skip.set()                                  # Ends the wait after the reboot
+      return flask.jsonify(reconnecting=True)
+
     if command == 'cancel':
       session = data.get('session', '')
       if self._busy:
         self._cancel.set()
+        self._skip.set()                                # After the reboot, Cancel just reconnects now
         self._message(state='progress', text='Cancelling...')
       elif SESSION_RE.match(session):
         shutil.rmtree(self._staging(session), ignore_errors=True)   # Cancelled during the browser upload
@@ -200,6 +208,7 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
         return flask.make_response('A transfer is already running', 409)
       self._busy = True
       self._cancel.clear()
+      self._skip.clear()
 
     threading.Thread(target=self._run, args=(session, mode, files, reboot), daemon=True).start()
     return flask.jsonify(started=True, files=len(files))
@@ -273,7 +282,10 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
 
   def _run(self, session, mode, files, reboot):
     staged = self._staging(session)
-    folder = ICONS_DIR if mode == 'icons' else TEMP_DIR
+    # The files go to a temporary folder, renamed to the one the firmware reads
+    # at boot only when all of them arrived (even after a power cut mid-upload,
+    # nothing incomplete is loaded)
+    folder, target_dir = (ICONS_TEMP_DIR, ICONS_DIR) if mode == 'icons' else (TEMP_DIR, ASSETS_DIR)
     reconnect = None
     protocol = None
     clean = True          # Printer left in G-code mode
@@ -309,13 +321,8 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
 
       # Prepare the folder
       self._ascii(protocol, 'M21')                      # Make sure the card is mounted
-      if mode == 'full':
-        self._folder_cmd(protocol, f'M472 /{TEMP_DIR}')                  # Leftover of a failed upload
-        self._folder_cmd(protocol, f'M470 /{TEMP_DIR}', expect='Folder created')
-      else:
-        lines = self._folder_cmd(protocol, f'M470 /{ICONS_DIR}')
-        if not any(l.startswith(('Folder created', 'Folder not created')) for l in lines):
-          raise TransferError(f'M470 /{ICONS_DIR}: ' + ('; '.join(lines) or 'no reply (firmware without MEDIA_FOLDER_COMMANDS?)'))
+      self._folder_cmd(protocol, f'M472 /{folder}')                      # Leftover of a failed upload
+      self._folder_cmd(protocol, f'M470 /{folder}', expect='Folder created')
 
       time.sleep(0.2)
       protocol.responses.clear()
@@ -326,9 +333,9 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
 
       # Finish: the binary transfer released the card
       self._ascii(protocol, 'M21')
-      if mode == 'full':
-        self._folder_cmd(protocol, f'M472 /{ASSETS_DIR}')                # An unused older "assets"
-        self._folder_cmd(protocol, f'M471 /{TEMP_DIR} {ASSETS_DIR}', expect='Renamed')
+      # An older folder not loaded yet (e.g., sent without reboot) is replaced
+      self._folder_cmd(protocol, f'M472 /{target_dir}')
+      self._folder_cmd(protocol, f'M471 /{folder} {target_dir}', expect='Renamed')
       self._check_cancel()
 
       if reboot:
@@ -369,13 +376,7 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
 
       if reconnect:
         if rebooted:
-          wait = self._settings.get_int(['wait_full' if mode == 'full' else 'wait_icons'])
-          for left in range(wait, 0, -5):
-            self._message(state='progress', percent=100,
-                          text=f'The board is loading the {"assets" if mode == "full" else "icons"} '
-                               f'(see the screen). Reconnecting OctoPrint in {left}s...')
-            if self._cancel.wait(min(5, left)):
-              break                                     # Cancel here: just reconnect now
+          self._wait_for_boot(reconnect[0], reconnect[1], mode)
         elif not clean:
           self._message(state='progress', text=f'Waiting {BINARY_MODE_TIMEOUT + 2}s for the printer to leave binary mode...')
           time.sleep(BINARY_MODE_TIMEOUT + 2)
@@ -400,11 +401,44 @@ class MksAssetsUploadPlugin(octoprint.plugin.SettingsPlugin,
       if final:
         self._message(**final)
 
+  def _wait_for_boot(self, port, baud, mode):
+    """After M997: Marlin only answers G-code once setup() is over, and the
+    MKS UI loads the new files during setup. So poll with M105 until the
+    printer answers, up to the configured maximum wait. The "Reconnect now"
+    button (or Cancel) ends the wait at once."""
+    import serial
+    what = 'assets' if mode == 'full' else 'icons'
+    limit = self._settings.get_int(['wait_full' if mode == 'full' else 'wait_icons'])
+    start = time.time()
+    if self._skip.wait(3):                              # Let the board actually reset
+      return
+    while True:
+      left = limit - (time.time() - start)
+      if left <= 0:
+        self._logger.info('MKS Assets Upload: no answer after the reboot, reconnecting anyway')
+        return
+      self._message(state='progress', percent=100, waiting=True,
+                    text=f'The board is loading the {what} (see the screen). '
+                         f'Reconnecting OctoPrint as soon as it answers (at most {left:.0f}s)...')
+      try:
+        with serial.Serial(port, baudrate=baud, timeout=0.3, write_timeout=1) as s:
+          s.reset_input_buffer()
+          s.write(b'M105\n')
+          end = time.time() + 1.5
+          while time.time() < end:
+            line = s.readline().decode('utf8', errors='replace').strip()
+            if line.startswith('ok') or 'T:' in line:
+              self._logger.info(f'MKS Assets Upload: the board answers again after {time.time() - start:.0f}s')
+              return
+      except Exception as e:                            # Port busy or gone while the board resets
+        self._logger.debug(f'MKS Assets Upload: waiting for the board: {e}')
+      if self._skip.wait(2):
+        return
+
   def _remove_upload_folder(self, protocol, folder):
     """After a failed or cancelled upload: delete the folder it was filling.
-    The board loads /icons at the next boot, whatever the reason for that
-    boot, so icons sent before the failure must not stay there. (/assettmp is
-    never loaded, but it is removed too.) Returns True when it's gone."""
+    The temporary folders are never loaded, so this only tidies up the card
+    (the next upload would delete them anyway). Returns True when it's gone."""
     if protocol is None:
       return False
     try:

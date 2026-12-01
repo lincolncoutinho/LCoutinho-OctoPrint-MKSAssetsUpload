@@ -21,7 +21,13 @@ $(function () {
     self.state = ko.observable('');
     self.status = ko.observable('');
     self.percent = ko.observable(0);
+    self.waiting = ko.observable(false);        // Waiting for the board after the reboot
     self.session = null;
+
+    self.reconnectNow = function () {
+      self.waiting(false);
+      OctoPrint.simpleApiCommand('mksassetsupload', 'reconnect', {});
+    };
 
     self.navText = ko.pureComputed(function () {
       return self.cancelling() ? '...' : Math.round(self.percent()) + '%';
@@ -156,6 +162,7 @@ $(function () {
     self.onDataUpdaterPluginMessage = function (plugin, data) {
       if (plugin !== 'mksassetsupload') return;
       self.state(data.state);
+      self.waiting(!!data.waiting);
       if (data.text) self.status(data.text);
       if (data.percent !== undefined) self.percent(data.percent);
       self.busy(data.state === 'progress');

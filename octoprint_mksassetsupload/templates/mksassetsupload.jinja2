@@ -45,6 +45,9 @@
         <div class="bar" data-bind="style: { width: percent() + '%' }"></div>
       </div>
       <p data-bind="text: status"></p>
+      <p data-bind="visible: waiting">
+        <a href="#" data-bind="click: reconnectNow"><i class="fas fa-plug"></i> {{ _('The screen is ready? Click here to reconnect now') }}</a>
+      </p>
     </div>
 
     <p class="muted"><small>

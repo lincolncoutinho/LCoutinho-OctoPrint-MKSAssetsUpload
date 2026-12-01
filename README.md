@@ -15,7 +15,7 @@ modes:
 
 | Mode | Files | SD folder | At boot, the firmware... |
 | :-- | :-- | :-- | :-- |
-| **Icons (partial)** | Some `bmp_*.bin` icons | `/icons` | adds them to the SPI flash without erasing the others, then renames the folder to `_icons` |
+| **Icons (partial)** | Some `bmp_*.bin` icons | `/icontmp`, renamed to `/icons` only when every file arrived | adds them to the SPI flash without erasing the others, then renames the folder to `_icons` |
 | **Full** | The whole assets folder | `/assettmp`, renamed to `/assets` only when every file arrived | erases and rewrites all images and the font (several minutes), then renames the folder to `_assets` |
 
 Then:
@@ -26,13 +26,17 @@ Then:
    (`M470`, `M471`, `M472`), sends the files in binary mode (`M28 B1`,
    heatshrink compressed) and reboots the board (`M997`).
 3. It waits for the board to load the files (see the touch screen) and
-   reconnects OctoPrint.
+   reconnects OctoPrint as soon as the printer answers again (Marlin only
+   answers G-code once it has loaded them), or when you click "reconnect
+   now" in the dialog.
 
-A failed or cancelled upload doesn't reboot the board and deletes the folder it
-was filling (`/icons` or `/assettmp`), so nothing half-sent is loaded, not
-even at a later reboot. The full mode never leaves an incomplete `/assets`
-folder. The files staged on the OctoPrint host are deleted after every
-transfer.
+The files go to a temporary folder (`/icontmp` or `/assettmp`), which the
+firmware never loads. It is renamed to `/icons` or `/assets` only after every
+file arrived, replacing an older one that wasn't loaded yet. So a failed or
+cancelled upload, or even a power cut in the middle, never leaves anything
+incomplete for the next boot. A failed or cancelled upload doesn't reboot the
+board and deletes the temporary folder. The files staged on the OctoPrint
+host are deleted after every transfer.
 
 Logos (`_logo`, `_titlelogo`) and the preview (`_preview`) need the full mode.
 The partial mode has room for a limited number of updates (the SPI flash has
@@ -81,7 +85,7 @@ OctoPrint's Software Update checks this repository's GitHub releases.
 | Setting | Default | |
 | :-- | :-- | :-- |
 | Reboot the board at the end | on | Also a checkbox in the dialog |
-| Wait for the reboot | 90 s (icons), 300 s (full) | Before reconnecting OctoPrint |
+| Max wait for the reboot | 90 s (icons), 300 s (full) | OctoPrint reconnects earlier when the printer answers |
 | Compress the transfer | on | heatshrink, when the firmware reports it |
 | Block size | 512 bytes | Max binary packet payload; the printer may ask for less (`MAX_CMD_SIZE`) |
 | Response timeout | 1000 ms | |
